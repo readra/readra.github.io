@@ -41,6 +41,12 @@ collections:
 
 defaults:
   -
+    # 시험판 놀이 파일: 검색과 사이트맵에서 뺀다
+    scope:
+      path: "play"
+    values:
+      sitemap: false
+  -
     scope:
       path: ""
       type: "pages"

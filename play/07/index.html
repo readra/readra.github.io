@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Beneath the Rust (07)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nanum+Myeongjo:wght@400;700;800&family=Gowun+Batang:wght@400;700&display=swap">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<div id="stage"></div>
+<div id="vignette"></div>
+<header id="hud">
+  <div class="hud-l"><span id="day"></span><span id="league"></span></div>
+  <div class="hud-r"><span id="rent"></span><span id="money"></span></div>
+</header>
+<div id="banner" hidden></div>
+<div id="bubble" hidden></div>
+<section id="panel"></section>
+<div id="floaters"></div>
+<div id="loading">촛불을 켜는 중...</div>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
