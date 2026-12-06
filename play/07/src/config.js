@@ -119,3 +119,32 @@ export const ENH_KEEP_UNTIL = 3;
 export const ENH_DROP_UNTIL = 6;
 export const ENH_DESTROY = 0.4;
 export const ENH_NEAR = 0.06;
+
+// ── 여섯째 판: 빚 기한 판 (README "여섯째 판 규칙"). 빚 숫자는 모의 실행(tools/sim6.mjs)으로 맞춤 ──
+export const R6_START_MONEY = 120;
+export const R6_START_PER_CLEAR = 5;  // 영구 해금: 지금까지 넘긴 기한 하나마다 시작 돈 +
+export const R6_START_CAP = 200;      // 시작 돈 해금 상한
+export const R6_DAYS = 3;             // 기한마다 사흘
+export const R6_OFFERS = 4;           // 아침마다 매물
+export const R6_DEBT0 = 150;          // 첫 빚
+export const R6_DEBT_GROW = 4.1;      // 기한마다 빚 배수 (모의 실행: 3.3이면 +6 봇이 77% 이겨 너무 쉬움, 4.1에서 44%)
+export const R6_ASK_GROW = 2.0;       // 끝 거리 뒤로 기한마다 매입가 배수
+// 가게 힘: 같은 것을 또 고르면 n 이 오른다. desc(n) 은 화면 글
+export const R6_POWERS = [
+  { key: 'anvil', name: '단단한 모루', desc: (n) => `강화 성공 확률 +${5 * n}%p` },
+  { key: 'haggle', name: '흥정 솜씨', desc: (n) => `매입가 -${Math.round((1 - 0.85 ** n) * 100)}%` },
+  { key: 'eye', name: '감정사의 눈', desc: (n) => `판매가 +${20 * n}%` },
+  { key: 'coal', name: '좋은 숯', desc: (n) => `강화 비용 -${Math.round((1 - 0.75 ** n) * 100)}%` },
+  { key: 'guard', name: '수호 부적', desc: (n) => `기한마다 파괴 ${n}번을 하락으로 막는다` },
+  { key: 'stall', name: '넓은 좌판', desc: (n) => `아침 매물 +${n}` },
+  { key: 'luck', name: '행운의 손', desc: (n) => `긁을 때 ${15 * n}% 확률로 등급 +1` },
+  { key: 'interest', name: '이자 장부', desc: (n) => `하루가 끝날 때 가진 골드의 ${5 * n}%` },
+  // 영구 해금으로 열리는 힘 (unlock: 지금까지 넘긴 기한 수)
+  { key: 'bless', name: '대장장이의 축복', unlock: 4, desc: (n) => `강화 성공 때 ${10 * n}% 확률로 한 단계 더` },
+  { key: 'scrap', name: '고철상 연줄', unlock: 10, desc: (n) => `파괴되면 판매가의 ${25 * n}%를 돌려받는다` },
+];
+export const R6_CHOICES = 3;
+export const R6_WIN = 8; // 기한 여덟을 넘기면 판을 이긴다 (발라트로의 끝처럼 판 길이를 묶음, 추론)
+// 여섯째 판 판매가 배수: 다섯째 판보다 낮은 단계를 납작하게, 높은 단계를 가파르게 (+3에서 팔고 되사는 것만이 답이 되지 않게, 모의 실행)
+export const R6_SELL = [1, 1.05, 1.1, 1.2, 1.7, 2.6, 4.2, 7, 12, 20, 40];
+export const R6_COST_MUL = 0.5; // 강화 비용에 곱함 (모의 실행으로 맞춤)
