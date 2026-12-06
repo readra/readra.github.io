@@ -43,20 +43,65 @@ export function newGame(seed = Date.now()) {
   };
 }
 
-export function rent(g) {
+// 넷째 판: 가게를 물려받을 때 수집장에 유품 하나가 있다. 첫날부터 힘 하나를 쥐고 시작한다
+// (README 넷째 판 비평가 점검 "앞 이틀이 그대로 지루하면", Claude 판단)
+export function newGameWithHeirloom(seed = Date.now()) {
+  const g = newGame(seed);
+  const r = newSeller(g);
+  r.paid = 0;
+  r.hidden = C.START_HEIRLOOM_TIER;
+  r.events = [];
+  finishReveal(g, r, 0, 'start');
+  g.vault.push(r);
+  return g;
+}
+
+// 넷째 판: 수집장에 둔 유품의 힘만 켜진다. 같은 힘은 세기를 더한다
+export function powerLv(g, key, kind = null) {
+  return g.vault.reduce((a, r) => a + (r.power && r.power.key === key && (!kind || r.power.kind === kind) ? r.power.lv : 0), 0);
+}
+
+// 힘의 효과 크기 = min(cap, per × lv)
+export function pw(g, key, kind = null) {
+  const P = C.POWERS.find((x) => x.key === key);
+  return Math.min(P.cap, P.per * powerLv(g, key, kind));
+}
+
+export function activePowers(g) {
+  const m = new Map();
+  for (const r of g.vault) {
+    if (!r.power) continue;
+    const id = r.power.key === 'luck' ? `luck:${r.power.kind}` : r.power.key;
+    const cur = m.get(id) || { key: r.power.key, kind: r.power.kind, lv: 0 };
+    cur.lv += r.power.lv;
+    m.set(id, cur);
+  }
+  return [...m.values()];
+}
+
+export function rent(g, day = g.day) {
   const ups = C.UPGRADES.reduce((a, u) => a + g.bought[u.key] * u.rent, 0);
-  return C.RENT_BASE + ups + C.RENT_PER_LEAGUE[g.league];
+  const base = C.RENT_BASE + ups + C.RENT_PER_LEAGUE[g.league];
+  const grow = 1 + C.RENT_GROWTH * (day - 1);
+  return Math.round(base * grow * (1 - pw(g, 'rent')));
 }
 
 export function startDay(g) {
   g.sellers = [];
-  for (let i = 0; i < C.SELLERS_PER_DAY; i++) g.sellers.push(newSeller(g));
+  // 장부: 아침마다 수집장 값표 합의 lv%
+  const il = pw(g, 'interest');
+  g.interest = il ? Math.round(g.vault.reduce((a, r) => a + r.price, 0) * il) : 0;
+  if (g.interest) { g.money += g.interest; g.log.push({ t: 'power', day: g.day, key: 'interest', v: g.interest }); }
+  const n = C.SELLERS_PER_DAY + Math.ceil(pw(g, 'sellers'));
+  for (let i = 0; i < n; i++) g.sellers.push(newSeller(g));
   return g.sellers;
 }
 
 export function newSeller(g) {
   const L = C.LEAGUES[g.league];
-  const hint = pickWeighted(C.HINT_WEIGHTS, g.rng);
+  const rl = pw(g, 'rumor');
+  const w = C.HINT_WEIGHTS.map((x, i) => x + (i > 0 ? rl / 2 : 0));
+  const hint = pickWeighted(w, g.rng);
   const relic = makeRelic(g.rng, hint, g.league, g.used);
   relic.id = g.nextId++;
   const ask = Math.round(L.min + (L.max - L.min) * Math.pow(g.rng(), 1.3));
@@ -73,7 +118,7 @@ export function haggle(g, relic, offerKey) {
   const offer = C.OFFERS.find((o) => o.key === offerKey);
   const price = offerPrice(relic, offer);
   if (price > g.money) return { ok: false, reason: 'money', price };
-  const success = g.rng() < offer.chance;
+  const success = g.rng() < offer.chance + pw(g, 'haggle');
   g.log.push({ t: 'haggle', day: g.day, offer: offerKey, ask: relic.ask, price, success, hint: relic.hint });
   if (!success) return { ok: false, reason: 'left', price };
   g.money -= price;
@@ -84,7 +129,25 @@ export function haggle(g, relic, offerKey) {
 // 전승을 긁어 등급과 값표를 정한다 (사용자: 사고 나면 값이 고정된다). 셋째 판부터는 세 걸음이다:
 // appraise(숨은 등급을 정함) → clue(반쯤 긁으면 단서) → finishReveal(끝까지) 또는 keepRusty(녹슨 채로)
 export function appraise(g, relic) {
-  relic.hidden = pickWeighted(C.TIER_ODDS[relic.hint], g.rng);
+  const ll = pw(g, 'luck', relic.kind);
+  const w = [...C.TIER_ODDS[relic.hint]];
+  w[3] += ll * 0.7; w[4] += ll * 0.3;
+  relic.events = [];
+  relic.hidden = pickWeighted(w, g.rng);
+  // 미련: 꽝이면 다시 긁는다
+  const rr = pw(g, 'reroll');
+  if (relic.hidden === 0 && rr && g.rng() < rr) {
+    relic.hidden = pickWeighted(w, g.rng);
+    relic.events.push('reroll');
+    g.log.push({ t: 'power', day: g.day, key: 'reroll', tier: relic.hidden });
+  }
+  // 축복: 등급이 하나 오른다
+  const pl = pw(g, 'promote');
+  if (relic.hidden < 4 && pl && g.rng() < pl) {
+    relic.hidden += 1;
+    relic.events.push('promote');
+    g.log.push({ t: 'power', day: g.day, key: 'promote', tier: relic.hidden });
+  }
   return relic.hidden;
 }
 
@@ -108,8 +171,11 @@ export function finishReveal(g, relic, drop = 0, how = 'hand') {
   relic.dropped = relic.hidden - tier;
   relic.rusty = false;
   relic.traitKnown = true;
-  relic.price = Math.max(1, Math.round(relic.ask * C.TIERS[tier].mul));
-  g.log.push({ t: 'reveal', day: g.day, tier, hidden: relic.hidden, clue: relic.clue, how, drop: relic.dropped, paid: relic.paid, price: relic.price });
+  const mul = (1 + pw(g, 'appraise')) * (1 + pw(g, 'collector') * g.vault.length);
+  relic.price = Math.max(1, Math.round(relic.ask * C.TIERS[tier].mul * mul));
+  // 옛 주인의 힘: 종류는 고르게, 세기는 등급을 따른다
+  relic.power = { key: C.POWERS[Math.floor(g.rng() * C.POWERS.length)].key, lv: C.POWER_LV[tier], kind: relic.kind };
+  g.log.push({ t: 'reveal', power: relic.power.key, day: g.day, tier, hidden: relic.hidden, clue: relic.clue, how, drop: relic.dropped, paid: relic.paid, price: relic.price });
   return tier;
 }
 
@@ -159,7 +225,7 @@ export function attraction(g) {
 }
 
 export function buyerCount(g) {
-  return C.BUYERS_BASE + C.BUYER_PER_ATTRACT * attraction(g) + C.BUYER_PER_LAMP * g.shop.lamps;
+  return C.BUYERS_BASE + C.BUYER_PER_ATTRACT * attraction(g) + C.BUYER_PER_LAMP * g.shop.lamps + Math.round(pw(g, 'showcase'));
 }
 
 // 장사 (셋째 판, 사용자 "내가 팔고 싶을때만 팔 수 있어야할 거 같은데"): 손님이 하나를 골라 값을 부르고, 가게 주인이 판다, 더 부른다, 거절한다
@@ -195,7 +261,7 @@ export function nextBuyer(g) {
   buyer.want = want;
   buyer.match = !!want.traitKnown && want.trait === trait;
   const [lo, hi] = C.BUYER_OFFER;
-  buyer.offer = Math.max(1, Math.round(want.price * (lo + (hi - lo) * g.rng()) * (buyer.match ? C.MATCH_MUL : 1)));
+  buyer.offer = Math.max(1, Math.round(want.price * (lo + (hi - lo) * g.rng()) * (buyer.match ? C.MATCH_MUL : 1) * (1 + pw(g, 'generous'))));
   return buyer;
 }
 

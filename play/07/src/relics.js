@@ -173,6 +173,7 @@ export function makeRelic(rng, hint, league = 0, used = null) {
   const seller = fill(pick(SELLERS, rng), owner, type.name);
   return {
     type: type.key,
+    kind: type.kind,
     name: `${pick(ADJ, rng)} ${type.name}`,
     owner,
     seller,

@@ -94,3 +94,13 @@ button.ghost { background: transparent; }
 #panel .trait { color: #cfe3c4; border-left: 3px solid #7fae6a; padding-left: 10px; }
 .nick { margin-left: 8px; color: #c9b79a; }
 .nick.bad { color: var(--bad); font-weight: 700; }
+
+/* 넷째 판: 켜진 힘 */
+#powers { position: fixed; top: 44px; left: 12px; display: flex; flex-direction: column; gap: 3px; z-index: 5; pointer-events: none; max-width: 46vw; }
+#powers .pw { font-size: 12px; background: rgba(20, 14, 8, 0.72); border-left: 3px solid #b08cff; padding: 3px 8px; border-radius: 3px; color: #e8dcff; }
+#powers .pw b { color: #fff; }
+#powers .pw.flash { animation: pwflash 0.9s ease-out; }
+@keyframes pwflash { 0% { background: rgba(176, 140, 255, 0.9); transform: scale(1.12); } 100% { background: rgba(20, 14, 8, 0.72); transform: scale(1); } }
+#panel .power { color: #e8dcff; border-left: 3px solid #b08cff; padding-left: 10px; margin: 6px 0; }
+#panel .power b { color: #fff; }
+.floater.pw { color: #d6c2ff; font-size: 22px; }

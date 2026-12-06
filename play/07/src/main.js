@@ -3,12 +3,12 @@ import * as R from './rules.js';
 import * as C from './config.js';
 import { Shop, SELLER_SPOT, spotFor } from './scene.js';
 import { sfx } from './audio.js';
-import { TRAITS, CLUES } from './relics.js';
+import { TRAITS } from './relics.js';
 
 const $ = (id) => document.getElementById(id);
 const panel = $('panel');
 const shop = new Shop($('stage'));
-let g = R.newGame(Number(new URLSearchParams(location.search).get('seed')) || Date.now());
+let g = R.newGameWithHeirloom(Number(new URLSearchParams(location.search).get('seed')) || Date.now());
 let sellerIdx = 0;
 let seller = null;
 let sellerPerson = null;
@@ -18,9 +18,24 @@ let busy = false;
 const won = (n) => `${Math.round(n).toLocaleString('ko-KR')} G`; // 2026-12-06 사용자 "전 대신 G(골드)"
 const tenth = () => ['영', '하나', '둘', '셋', '넷', '다섯', '여섯', '일곱', '여덟', '아홉', '열'][Math.round(C.QUICK_DROP_CHANCE * 10)];
 const tierName = (t) => (t == null ? '녹슨 채' : C.TIERS[t].name);
+// 넷째 판: 옛 주인의 힘
+const powerDef = (key) => C.POWERS.find((p) => p.key === key);
+const powerText = (pw, owner = null) => {
+  const P = powerDef(pw.key);
+  return `${owner ? `${owner}의 ` : ''}<b>${P.name}</b> · ${P.desc(Math.min(P.cap, P.per * pw.lv), pw.kind)}`;
+};
+function renderPowers(flashKey = null) {
+  const el = $('powers');
+  el.innerHTML = R.activePowers(g).map((pw) => `<div class="pw${flashKey === pw.key ? ' flash' : ''}">${powerText(pw)}</div>`).join('');
+}
+function powerFloat(text) {
+  floater(text, innerWidth * 0.5, innerHeight * 0.3);
+  const f = $('floaters').lastChild; if (f) f.classList.add('pw');
+}
 const ownerNote = (r) => (r.traitKnown ? `${TRAITS[r.trait].name} 주인` : '주인 모름');
 
 function hud() {
+  renderPowers();
   $('day').textContent = `${g.day}일째`;
   $('league').textContent = C.LEAGUES[g.league].name;
   $('money').textContent = won(g.money);
@@ -59,6 +74,7 @@ function startDay() {
   shop.syncDisplay(g);
   shop.setWindowGlow(R.attraction(g));
   hud();
+  if (g.interest) { setTimeout(() => { powerFloat(`장부 +${won(g.interest)}`); sfx.coin(4); renderPowers('interest'); }, 400); }
   nextSeller();
 }
 
@@ -157,14 +173,11 @@ function doHaggle(key) {
   }, offer.chance >= 1 ? 500 : 950);
 }
 
-// 녹 긁기: 물건을 문질러 녹을 벗긴다. 절반쯤에서 손이 멈추고 단서가 보인다 (셋째 판, 반쯤 긁기 도박)
-let nicks = 0;
-let drop = 0;
+// 녹 긁기: 물건을 문질러 녹을 벗긴다 (넷째 판: 셋째 판의 반쯤 긁기 도박은 뺌, README "넷째 판 규칙" 5)
 function startScratch() {
   shop.stopSpin();
-  nicks = 0; drop = 0;
-  html(`<h2>전승을 확인한다</h2><div class="muted">물건을 ${matchMedia('(pointer: coarse)').matches ? '손가락으로' : '마우스로'} 문질러 보자. 절반쯤 벗기면 밑이 언뜻 보인다. <span id="prog"></span></div>
-    <div class="row" style="margin-top:10px"><button id="quick">절반까지 한 번에</button></div>`);
+  html(`<h2>전승을 확인한다</h2><div class="muted">물건을 ${matchMedia('(pointer: coarse)').matches ? '손가락으로' : '마우스로'} 문질러 보자. 등급과 옛 주인의 힘이 드러난다. <span id="prog"></span></div>
+    <div class="row" style="margin-top:10px"><button id="quick">한 번에 벗기기</button></div>`);
   R.appraise(g, seller);
   save();
   setTimeout(() => {
@@ -172,66 +185,21 @@ function startScratch() {
     shop.inspectObj.userData.relic = seller;
     shop.stopSpin();
     const sc = shop.beginScratch({
-      clueAt: C.CLUE_AT,
-      nickSpeed: C.NICK_SPEED,
       onProgress: (c) => { const el = $('prog'); if (el) el.textContent = `${Math.round(c * 100)}%`; },
       onStroke: (k, v) => { if (k === 'start') sfx.scratchStart(); else if (k === 'stop') sfx.scratchLevel(0); else sfx.scratchLevel(v); },
-      onClue: () => { sfx.scratchStop(); showClue(sc); },
-      onNick: () => {
-        nicks++;
-        sfx.fail();
-        shop.shake(0.25);
-        if (nicks >= C.NICKS_PER_DROP && !drop) drop = 1;
-        const el = $('nicks');
-        if (el) { el.textContent = drop ? `흠집 ${nicks} · 한 등급 떨어졌다` : `흠집 ${nicks}/${C.NICKS_PER_DROP}`; el.className = 'nick bad'; }
-      },
-      onDone: () => { sfx.scratchStop(); R.finishReveal(g, seller, drop, seller.how || 'hand'); save(); revealed(); },
+      onDone: () => { sfx.scratchStop(); R.finishReveal(g, seller, 0, 'hand'); save(); revealed(); },
     });
-    $('quick').onclick = () => sc.skipToClue();
+    $('quick').onclick = () => sc.finish();
     window.__scratch = sc;
   }, 650);
 }
 
-function showClue(sc) {
-  const t = R.clue(g, seller);
-  save();
-  const rustPrice = Math.round(seller.ask * C.RUST_SELL_MUL);
-  html(`<h2>손이 멈춘다</h2>
-    <div class="story clue t${t}">"${CLUES[t]}"</div>
-    <div class="muted">단서는 가끔 한 등급 빗나간다. 산 값 ${won(seller.paid)}</div>
-    <div class="row" style="margin-top:10px">
-      <button id="keep">녹슨 채로 두기<span class="sub">${won(rustPrice)}에 건다 · 등급도 옛 주인도 모른 채</span></button>
-      <button id="careful" class="primary">살살 마저 긁기<span class="sub">세게 긁으면 흠집 · ${C.NICKS_PER_DROP}번이면 한 등급 아래</span></button>
-      <button id="all">한 번에 벗기기<span class="sub">열에 ${tenth()}은 한 등급 아래</span></button>
-    </div>`);
-  $('keep').onclick = () => {
-    sc.stop();
-    R.keepRusty(g, seller); save();
-    sfx.step();
-    showPlace();
-  };
-  $('careful').onclick = () => {
-    seller.how = 'hand';
-    html(`<h2>살살 벗긴다</h2><div class="muted">천천히 문지르자. <span id="prog"></span> <span id="nicks" class="nick">흠집 0/${C.NICKS_PER_DROP}</span></div>
-      <div class="row" style="margin-top:10px"><button id="all2">에라, 한 번에<span class="sub">열에 ${tenth()}은 한 등급 아래</span></button></div>`);
-    sc.resume();
-    $('all2').onclick = () => quickAll(sc);
-  };
-  $('all').onclick = () => quickAll(sc);
-}
-
-function quickAll(sc) {
-  seller.how = 'quick';
-  if (!drop) drop = R.quickDrop(g);
-  sc.finish();
-}
-
 function revealed() {
   const t = seller.tier;
-  if (seller.dropped) {
-    // 흠집이나 서두름으로 한 등급 떨어진 모습으로 바꿔 보인다
-    setTimeout(() => { shop.setInspectRevealed(seller); }, 350);
-  }
+  // 힘이 일한 순간을 띄운다 (미련: 꽝을 다시 긁음, 축복: 등급이 오름)
+  const ev = seller.events || [];
+  if (ev.includes('reroll')) { setTimeout(() => { powerFloat('미련! 꽝을 다시 긁었다'); renderPowers('reroll'); }, 150); }
+  if (ev.includes('promote')) { setTimeout(() => { powerFloat('축복! 등급이 하나 올랐다'); renderPowers('promote'); shop.shake(0.6); }, ev.includes('reroll') ? 900 : 150); }
   sfx.reveal(t);
   banner(t, seller.price);
   if (t >= 3) { shop.shake(t === 4 ? 1.6 : 1); shop.punch(t); }
@@ -239,8 +207,7 @@ function revealed() {
   const at = shop.toScreen(shop.inspectObj.position);
   const gain = seller.price - seller.paid;
   floater(`${gain >= 0 ? '+' : ''}${won(gain)}`, at.x, at.y + 60, gain < 0);
-  if (seller.dropped) floater(`흠집! ${tierName(seller.hidden)} → ${tierName(t)}`, at.x, at.y - 80, true);
-  setTimeout(showPlace, t >= 3 ? 1200 : 600);
+  setTimeout(showPlace, (t >= 3 ? 1200 : 600) + (ev.length ? 900 : 0));
 }
 
 function showPlace() {
@@ -250,13 +217,14 @@ function showPlace() {
   const head = seller.rusty
     ? `<h2>녹슨 채 · ${seller.name}</h2><div class="muted">산 값 ${won(seller.paid)} → 값표 ${won(seller.price)} · 무엇이 숨었는지는 모른다</div>`
     : `<h2 class="t${seller.tier}">${tierName(seller.tier)} · ${seller.name}</h2>
-      <div class="muted">산 값 ${won(seller.paid)} → 값표 ${won(seller.price)}${seller.dropped ? ` · 흠집으로 ${tierName(seller.hidden)}에서 떨어짐` : ''}</div>
+      <div class="muted">산 값 ${won(seller.paid)} → 값표 ${won(seller.price)}</div>
+      <div class="power">옛 주인의 힘: ${powerText(seller.power, seller.owner)}<br><span class="muted">수집장에 두면 켜진다. 팔면 꺼진다</span></div>
       <div class="story trait">옛 주인은 <b>${T.name}</b> 사람이었다. ${T.owner}</div>`;
   html(`${head}
     <div class="row" style="margin-top:10px">
       <button data-w="windows" ${full('windows')}>정면 유리에 걸기<span class="sub">손님을 끈다 · ${cap('windows')}</span></button>
       <button data-w="stands" ${full('stands')}>가판대에 올리기<span class="sub">${cap('stands')}</span></button>
-      <button data-w="vault" ${full('vault')}>수집장에 넣기<span class="sub">팔지 않고 둔다 · ${cap('vault')}</span></button>
+      <button data-w="vault" ${full('vault')}>수집장에 두기<span class="sub">힘이 켜진다 · 팔지 않음 · ${cap('vault')}</span></button>
       <button class="ghost" id="dump">고물상에 넘기기<span class="sub">${won(Math.round(seller.price * 0.5))} 바로 받음</span></button>
     </div>`);
   panel.querySelectorAll('[data-w]').forEach((b) => b.onclick = () => {
@@ -375,7 +343,7 @@ function evening(earned) {
 }
 
 function crisis(r) {
-  const items = g.vault.map((v, i) => `<div class="vault-item"><span class="t${v.tier}">${tierName(v.tier)} ${v.name}</span><button data-i="${i}">${won(v.price)}에 팔기</button></div>`).join('');
+  const items = g.vault.map((v, i) => `<div class="vault-item"><span class="t${v.tier}">${tierName(v.tier)} ${v.name}${v.power ? `<br><small class="power">${powerText(v.power)}</small>` : ''}</span><button data-i="${i}">${won(v.price)}에 팔기<span class="sub">힘이 꺼진다</span></button></div>`).join('');
   const other = [...g.windows, ...g.stands].length;
   html(`<h2 style="color:var(--bad)">세를 낼 돈이 없다</h2>
     <div class="muted">오늘 세 ${won(r.rent)} · 가진 돈 ${won(g.money)} · 모자란 돈 ${won(r.short)}</div>
@@ -405,14 +373,14 @@ function renderEvening(earned, rent) {
   }).join('');
   const next = C.LEAGUES[g.league + 1];
   const league = next ? `<button data-l="1" ${g.money < next.open ? 'disabled' : ''}>${next.name}에 간판 걸기<span class="sub">${won(next.open)} · 더 비싼 유품이 들어온다 · 세 +${won(C.RENT_PER_LEAGUE[g.league + 1] - C.RENT_PER_LEAGUE[g.league])}</span></button>` : '';
-  const vault = g.vault.map((v, i) => `<div class="vault-item"><span class="t${v.tier}">${tierName(v.tier)} ${v.name}</span><button data-i="${i}">${won(v.price)}에 팔기</button></div>`).join('');
+  const vault = g.vault.map((v, i) => `<div class="vault-item"><span class="t${v.tier}">${tierName(v.tier)} ${v.name}${v.power ? `<br><small class="power">${powerText(v.power)}</small>` : ''}</span><button data-i="${i}">${won(v.price)}에 팔기<span class="sub">힘이 꺼진다</span></button></div>`).join('');
   const displayed = [...g.windows.map((r) => ['windows', r]), ...g.stands.map((r) => ['stands', r])]
     .map(([w, r]) => `<div class="vault-item"><span class="t${r.tier}">${w === 'windows' ? '유리' : '가판'} · ${r.name} · ${ownerNote(r)} ${won(r.price)}</span><button data-m="${r.id}">옮기기</button></div>`).join('');
   html(`<h2>${g.day}일째 저녁</h2>
-    <div class="muted">오늘 판 돈 ${won(earned)} · 낸 세 ${won(rent)} · 내일 세 ${won(R.rent(g))}</div>
+    <div class="muted">오늘 판 돈 ${won(earned)} · 낸 세 ${won(rent)} · 내일 세 ${won(R.rent(g, g.day + 1))}</div>
     <div class="sep"></div><div class="row">${ups}${league}</div>
     ${displayed ? `<div class="sep"></div><div class="muted">걸려 있는 것</div><div class="grid">${displayed}</div>` : ''}
-    ${vault ? `<div class="sep"></div><div class="muted">수집장</div><div class="grid">${vault}</div>` : ''}
+    ${vault ? `<div class="sep"></div><div class="muted">수집장 (여기 둔 것의 힘이 켜져 있다)</div><div class="grid">${vault}</div>` : ''}
     <div class="row" style="margin-top:10px;justify-content:flex-end"><button class="primary" id="next">${g.day >= C.DAYS ? '마지막 날을 마친다' : '다음 날'}</button></div>`);
   panel.querySelectorAll('[data-u]').forEach((b) => b.onclick = () => { R.upgrade(g, b.dataset.u); sfx.coin(2); shop.setShop(g.shop); hud(); save(); renderEvening(earned, rent); });
   panel.querySelectorAll('[data-l]').forEach((b) => b.onclick = () => { R.openLeague(g); sfx.reveal(2); hud(); save(); renderEvening(earned, rent); });
@@ -441,20 +409,20 @@ function end(closed) {
   const n = (t, f = () => true) => g.log.filter((l) => l.t === t && f(l)).length;
   html(`<h2>${closed ? '가게 문을 닫았다' : `${C.DAYS}일이 지났다`}</h2>
     <div class="muted">가진 돈 ${won(g.money)} · ${C.LEAGUES[g.league].name} · 가장 좋았던 것 ${tierName(best)}</div>
-    <div class="muted">긁은 전승: 꽝 ${count(0)}, 평범 ${count(1)}, 좋음 ${count(2)}, 대박 ${count(3)}, 전설 ${count(4)} · 녹슨 채로 둔 것 ${n('rusty')} · 흠집으로 떨어진 것 ${n('reveal', (l) => l.drop > 0)}</div>
+    <div class="muted">긁은 전승: 꽝 ${count(0)}, 평범 ${count(1)}, 좋음 ${count(2)}, 대박 ${count(3)}, 전설 ${count(4)} · 힘이 일한 횟수 ${n('power')}</div>
     <div class="muted">판 것 ${n('sell')} (옛 주인과 닮은 손님에게 ${n('sell', (l) => l.match)}) · 거절 ${n('refuse')} · 더 불렀다 놓친 것 ${n('counter-fail')}</div>
     <div class="row" style="margin-top:10px"><button id="dl">기록 내려받기</button><button class="primary" id="again">다시 하기</button></div>`);
   $('dl').onclick = () => {
     const blob = new Blob([JSON.stringify({ seed: g.seed, log: g.log }, null, 1)], { type: 'application/json' });
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `relic07-${g.seed}.json`; a.click();
   };
-  $('again').onclick = () => { g = R.newGame(Date.now()); shop.syncDisplay(g); startDay(); };
+  $('again').onclick = () => { g.log.push({ t: 'again' }); save(); g = R.newGameWithHeirloom(Date.now()); shop.syncDisplay(g); startDay(); };
 }
 
 // 처음: 클릭 한 번으로 소리를 연다
 html(`<div class="title">Beneath the Rust</div><div class="title-sub">시험판</div>
   <div class="story">"평범해 보이는 물건에도 숨은 이야기가 있다. 무엇이 나올지는 닦아 봐야 안다."</div>
-  <div class="muted">손님이 가져온 물건을 흥정해 사들이고, 문질러 숨은 가치를 밝히고, 가게에 걸어 판다. 날마다 가게 세를 낸다. 사흘 동안.</div>
+  <div class="muted">손님이 가져온 물건을 흥정해 사들이고, 문질러 숨은 가치와 옛 주인의 힘을 밝힌다. 걸어서 팔거나, 수집장에 두어 그 힘으로 가게를 키운다. 날마다 오르는 가게 세를 낸다. 닷새 동안.</div>
   <div class="row" style="margin-top:12px"><button class="primary" id="start">가게 문을 연다</button></div>`);
 $('start').onclick = () => { sfx.unlock(); startDay(); };
 hud();

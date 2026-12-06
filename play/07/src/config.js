@@ -3,7 +3,8 @@
 
 // 2026-11-30 사용자 "열흘은 너무 기니까 짧게 며칠만": 사흘로 줄이고, 사흘 안에 가게 키우기와 다음 거리까지 닿게 돈 흐름을 맞춤(모의 실행, 추론)
 export const START_MONEY = 150;
-export const DAYS = 3;
+// 2026-12-06 넷째 판: 힘이 쌓여 눈덩이가 굴러갈 시간으로 닷새 (Claude 판단, 사용자 "짧게 며칠만"을 지켜 일주일 아래)
+export const DAYS = 5;
 
 // 흥정: 바라는 값에 곱하는 배수와 성공 확률 (사용자 예: 기본 80%, 웃돈이면 90%, 100%)
 export const OFFERS = [
@@ -44,7 +45,8 @@ export const LEAGUES = [
 ];
 
 // 가게 (사용자 "가게를 키운다"). 값은 산 횟수마다 오른다
-export const SHOP_START = { stands: 3, windows: 1, lamps: 0, vault: 2 };
+// 넷째 판: 수집장 = 힘의 자리라 세 칸으로 시작
+export const SHOP_START = { stands: 3, windows: 1, lamps: 0, vault: 4 };
 export const UPGRADES = [
   { key: 'stands', name: '가판대 한 칸', base: 70, step: 50, max: 8, rent: 4 },
   { key: 'windows', name: '정면 유리 한 칸', base: 160, step: 120, max: 4, rent: 8 },
@@ -54,11 +56,11 @@ export const UPGRADES = [
 
 // 가게 세 (사용자 "위기", Claude 판단: 날마다, 키울수록 오름)
 export const RENT_BASE = 8;
-export const RENT_PER_LEAGUE = [0, 10, 30, 80];
+export const RENT_PER_LEAGUE = [0, 5, 15, 40]; // 넷째 판: 판을 열면 세가 너무 뛰어 문을 닫던 것 (모의 실행)
 
 // 하루의 손님
 export const SELLERS_PER_DAY = 4;
-export const BUYERS_BASE = 3;
+export const BUYERS_BASE = 5; // 넷째 판: 3에서 5로. 물건이 팔리지 않고 쌓여 돈이 묶이던 것 (모의 실행)
 export const BUYER_PER_ATTRACT = 1;   // 정면 유리에 건 것의 끄는 힘 1마다 손님 한 명
 export const BUYER_PER_LAMP = 1;
 export const BUY_CHANCE_WINDOW = 0.9; // 손님이 정면 유리의 것을 고르는 쪽으로 기우는 정도
@@ -78,3 +80,25 @@ export const MATCH_PICK = 0.8;           // 맞는 물건이 걸려 있으면 �
 export const COUNTER_MUL = 1.25;         // 더 부를 때 값
 export const COUNTER_CHANCE = 0.5;       // 더 부른 값을 받을 확률
 export const COUNTER_CHANCE_MATCH = 0.75;
+
+// 넷째 판 (2026-12-06, 사용자 "근본적인 시스템적인 도파민", README "넷째 판 규칙"). 숫자는 모두 추론
+export const POWER_LV = [1, 2, 4, 7, 12]; // 등급별 힘의 세기 (꽝..전설). 대박과 전설의 힘이 판을 바꾸게
+export const RENT_GROWTH = 0.3; // 가게 세가 날마다 이만큼(첫날 세 기준 비율) 커진다
+// 옛 주인의 힘. 같은 힘은 세기(lv)를 더하고, 효과 = min(cap, per × lv). name 앞에 옛 주인 이름이 붙는다
+// 2026-12-06 모의 실행(두는 흉내 대 다 파는 흉내)으로 세기를 처음 값의 두세 배로 올림 (README "만든 것 (넷째 판)")
+export const POWERS = [
+  { key: 'luck', name: '손', per: 0.12, cap: 1.5, desc: (v, kind) => `${KIND_NAME[kind]}의 대박 이상 무게 +${Math.round(v * 100)}%p` },
+  { key: 'reroll', name: '미련', per: 0.5, cap: 1, desc: (v) => `꽝이면 ${Math.round(v * 100)}% 확률로 다시 긁기` },
+  { key: 'promote', name: '축복', per: 0.08, cap: 0.6, desc: (v) => `긁을 때 ${Math.round(v * 100)}% 확률로 등급 하나 위` },
+  { key: 'appraise', name: '눈', per: 0.15, cap: 3, desc: (v) => `새로 긁는 것의 값표 +${Math.round(v * 100)}%` },
+  { key: 'collector', name: '집착', per: 0.05, cap: 0.6, desc: (v) => `수집장 유품 하나마다 값표 +${Math.round(v * 100)}%` },
+  { key: 'haggle', name: '말솜씨', per: 0.08, cap: 0.6, desc: (v) => `흥정 성공 확률 +${Math.round(v * 100)}%p` },
+  { key: 'sellers', name: '소문', per: 0.5, cap: 4, desc: (v) => `하루 유족 +${Math.ceil(v)}` },
+  { key: 'rumor', name: '연줄', per: 0.06, cap: 0.8, desc: (v) => `센 사연 무게 +${Math.round(v * 100)}%p` },
+  { key: 'showcase', name: '빛', per: 1, cap: 6, desc: (v) => `하루 손님 +${Math.round(v)}` },
+  { key: 'generous', name: '명성', per: 0.1, cap: 2, desc: (v) => `손님이 부르는 값 +${Math.round(v * 100)}%` },
+  { key: 'rent', name: '인덕', per: 0.1, cap: 0.6, desc: (v) => `가게 세 -${Math.round(v * 100)}%` },
+  { key: 'interest', name: '장부', per: 0.02, cap: 0.2, desc: (v) => `아침마다 수집장 값표 합의 ${Math.round(v * 100)}%` },
+];
+export const KIND_NAME = { blade: '날붙이', armor: '방어구', trinket: '장신구' };
+export const START_HEIRLOOM_TIER = 2; // 물려받은 유품의 등급 (좋음)
