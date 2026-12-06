@@ -103,3 +103,19 @@ export const POWERS = [
 ];
 export const KIND_NAME = { blade: '날붙이', armor: '방어구', trinket: '장신구' };
 export const START_HEIRLOOM_TIER = 2; // 물려받은 유품의 등급 (좋음)
+
+// ── 다섯째 판: 사서 긁고, 강화해서, 내가 판다 (README "다섯째 판 규칙") ──
+// 2026-12-06 사용자 "초기금을 좀 넉넉하게" (추론으로 1,000)
+export const R5_START_MONEY = 1000;
+export const R5_START_LEAGUE = 1; // 상인 거리
+export const R5_OFFERS = 3;
+export const R5_STORE = 8; // 창고 선반 칸
+// 강화: 08 의 숫자를 그대로 옮김. 판매가 배수는 08 을 0.8로 나눠 +0이 기본 판매가가 되게 함 (멈출 자리 +7은 같음)
+export const ENH_MAX = 10;
+export const ENH_SUCCESS = [0.95, 0.9, 0.85, 0.75, 0.65, 0.55, 0.45, 0.38, 0.32, 0.27];
+export const ENH_SELL = [1, 1.5, 2, 2.75, 3.75, 5.25, 7.5, 11.25, 17.5, 27.5, 50];
+export const ENH_COST = [0.1, 0.125, 0.15, 0.19, 0.25, 0.33, 0.43, 0.56, 0.75, 1.0];
+export const ENH_KEEP_UNTIL = 3;
+export const ENH_DROP_UNTIL = 6;
+export const ENH_DESTROY = 0.4;
+export const ENH_NEAR = 0.06;

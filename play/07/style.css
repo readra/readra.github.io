@@ -117,3 +117,37 @@ button.ghost { background: transparent; }
 #chain .total.bump { animation: chainbump 0.35s ease-out; }
 @keyframes chainpop { 0% { transform: scale(1.3); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
 @keyframes chainbump { 0% { transform: scale(1.45); color: #fff; } 100% { transform: scale(1); } }
+
+/* 다섯째 판: 강화 */
+.lv { font-family: 'Nanum Myeongjo', serif; font-weight: 800; }
+.lv0 { color: #a8987e; } .lv1, .lv2, .lv3 { color: #6cff8a; } .lv4, .lv5, .lv6 { color: #4aa8ff; }
+.lv7, .lv8 { color: #c46bff; text-shadow: 0 0 10px rgba(196,107,255,.6); } .lv9, .lv10 { color: #ffc23a; text-shadow: 0 0 14px rgba(255,190,60,.8); }
+.lv.big { font-size: 38px; min-width: 70px; text-align: center; }
+.title-row { display: flex; align-items: center; gap: 12px; }
+.title-row .name { font-size: 17px; font-weight: 700; }
+.sellbox { margin-left: auto; text-align: right; font-size: 13px; color: var(--ink-dim); }
+.sellbox b { display: block; font-size: 22px; color: var(--gold); }
+.gauge { position: relative; height: 30px; margin: 10px 0 4px; background: #3a1410; border: 1px solid #7a3a2a; border-radius: 6px; overflow: hidden; }
+.gauge .zone { position: absolute; left: 0; top: 0; bottom: 0; background: linear-gradient(#3e8a3a, #2a6a26); }
+.gauge .needle { position: absolute; top: -2px; bottom: -2px; width: 4px; margin-left: -2px; left: 0; background: #fff; box-shadow: 0 0 8px #fff; }
+.gauge .glabel { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-weight: 700; text-shadow: 0 1px 3px #000; pointer-events: none; }
+.bad { color: var(--bad); }
+.big { font-size: 20px; font-weight: 700; }
+.vault-item .btns { display: flex; gap: 4px; }
+.vault-item .btns button { min-width: 0; padding: 6px 10px; }
+.story-s { font-size: 11px; opacity: .75; max-width: 200px; white-space: normal; }
+.floater.ok { font-size: 44px; animation: rise 1.8s ease-out forwards; }
+.floater.big { font-size: 60px; }
+.floater.near { color: #ffb070; font-size: 28px; }
+.floater.gold { color: var(--gold); font-size: 30px; }
+.store { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 6px; margin: 8px 0; }
+.store-item { background: rgba(255,255,255,.04); border: 1px solid var(--edge); border-radius: 8px; padding: 6px 8px; font-size: 13px; display: flex; flex-direction: column; gap: 3px; }
+.store-item small { color: var(--gold); font-size: 12px; }
+.store-item .btns { display: flex; gap: 4px; }
+.store-item .btns button { min-width: 0; flex: 1; padding: 4px 6px; font-size: 13px; }
+@media (max-width: 600px) {
+  .store { grid-template-columns: repeat(3, 1fr); gap: 4px; }
+  .store-item { padding: 4px 5px; font-size: 11px; }
+  .store-item .btns button { padding: 3px 2px; font-size: 11px; }
+  .offer { min-width: 0; }
+}

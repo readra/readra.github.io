@@ -11,10 +11,8 @@ import { buildRelic, buildPerson, tickAura, setRelicEnv } from './models.js';
 
 export const SLOTS = {
   windows: [[-4.6, 1.02, -6.35], [-2.7, 1.02, -6.35], [-0.8, 1.02, -6.35], [1.1, 1.02, -6.35]],
-  stands: [
-    [-4.75, 1.05, -4.4], [-4.75, 1.05, -2.6], [4.75, 1.05, -4.4], [4.75, 1.05, -2.6],
-    [-4.75, 1.95, -4.4], [-4.75, 1.95, -2.6], [4.75, 1.95, -4.4], [4.75, 1.95, -2.6],
-  ],
+  // 다섯째 판: 창고 = 정면 유리 앞 진열대 여덟 칸 (가게를 볼 때 보이는 자리)
+  stands: [-4.7, -3.75, -2.8, -1.85, -0.9, 0.05, 1.0, 1.95].map((x) => [x, 1.02, -6.2]),
   vault: [[-3.35, 1.32, 1.2], [-2.9, 1.32, 1.2], [-3.35, 1.82, 1.2], [-2.9, 1.82, 1.2], [-3.12, 2.3, 1.2]],
 };
 const DOOR = new THREE.Vector3(4.4, 0, -7.6);
@@ -312,12 +310,14 @@ export class Shop {
       let obj = this.displayed.get(id);
       if (!obj) { obj = buildRelic(r, !r.rusty); this.scene.add(obj); this.displayed.set(id, obj); }
       const [x, y, z] = SLOTS[where][i];
-      const s = where === 'vault' ? 0.4 : where === 'windows' ? 1.5 : 1.0;
+      const s = where === 'vault' ? 0.4 : where === 'windows' ? 1.5 : 0.8;
       obj.scale.setScalar(s);
-      obj.position.set(x, y + (where === 'windows' ? 0.55 : where === 'stands' ? 0.18 : 0), z);
-      obj.rotation.set(0, where === 'stands' ? (x < 0 ? Math.PI / 2 : -Math.PI / 2) * 0.6 : 0, where === 'stands' ? 0.0 : 0);
+      obj.position.set(x, y + (where === 'windows' ? 0.55 : where === 'stands' ? 0.5 : 0), z);
+      obj.rotation.set(0, 0, 0);
       obj.userData.where = where;
       obj.userData.baseY = obj.position.y;
+      obj.visible = true;
+      if ((obj.userData.lv ?? 0) !== (r.lv ?? 0)) setLevelFx(obj, r.lv ?? 0, false);
     }
   }
 
@@ -569,6 +569,44 @@ export class Shop {
     return { x: minX, y: minY, w: maxX - minX, h: maxY - minY };
   }
 
+  // ── 다섯째 판: 강화 연출 ──
+  levelFx(lv) { if (this.inspectObj) setLevelFx(this.inspectObj, lv, true); }
+
+  flashAt(color, max, dur) {
+    if (!this.flash) { this.flash = new THREE.PointLight(0xffffff, 0, 6, 1.4); this.scene.add(this.flash); }
+    this.flash.position.copy(ITEM_AT).add(new THREE.Vector3(0.2, 0.3, 0.9));
+    this.flash.color.set(color); this.flashMax = max; this.flashDur = dur; this.flashT = dur;
+  }
+
+  hammer(power = 1) {
+    const at = ITEM_AT.clone();
+    this.spark(at, Math.round(14 * power));
+    this.flashAt(0xffc080, 6 * power, 0.15);
+    this.shake(0.15 * power);
+  }
+
+  enhanceSuccess(lv) {
+    const at = ITEM_AT.clone();
+    this.spark(at, 40 + lv * 14);
+    this.flashAt(LEVEL_COLOR(lv), 10 + lv * 4, 0.6);
+    this.bloomKick = 0.4 + lv * 0.12;
+    if (lv >= 5) this.punch(lv >= 9 ? 4 : 3);
+    this.shake(lv >= 7 ? 1 : 0.35);
+    if (this.inspectObj) this.inspectObj.userData.pop = 0.35;
+  }
+
+  enhanceFail(hard) { this.shake(hard ? 0.8 : 0.4); this.spark(ITEM_AT.clone(), 8); }
+
+  enhanceDestroy() {
+    if (!this.inspectObj) return;
+    this.crumble(this.inspectObj, []);
+    if (this.debris) { this.debris.pts.material.color.set(0x9a9aa0); this.debris.pts.material.size = 0.05; }
+    this.spark(ITEM_AT.clone(), 120);
+    this.flashAt(0xff3010, 16, 0.7);
+    this.shake(2);
+    this.scene.remove(this.inspectObj); this.inspectObj = null;
+  }
+
   toScreen(v) {
     const p = v.clone().project(this.camera);
     return { x: (p.x * 0.5 + 0.5) * window.innerWidth, y: (-p.y * 0.5 + 0.5) * window.innerHeight };
@@ -665,11 +703,15 @@ export class Shop {
       if (this.inspectObj.userData.spin) this.inspectObj.rotation.y += dt * 0.7;
       if (!this.scratching) this.inspectObj.position.y = ITEM_AT.y + Math.sin(t * 1.6) * 0.03;
       tickAura(this.inspectObj, t);
+      tickLevelFx(this.inspectObj, t, dt);
     }
     for (const obj of this.displayed.values()) {
-      if (obj.userData.where === 'windows') { obj.rotation.y += dt * 0.4; obj.position.y = obj.userData.baseY + Math.sin(t * 1.3 + obj.position.x) * 0.03; }
+      if (obj.userData.where === 'windows' || obj.userData.where === 'stands') { obj.rotation.y += dt * 0.4; obj.position.y = obj.userData.baseY + Math.sin(t * 1.3 + obj.position.x) * 0.03; }
       tickAura(obj, t);
+      tickLevelFx(obj, t, dt);
     }
+    if (this.flashT > 0) { this.flashT -= dt; this.flash.intensity = Math.max(0, this.flashT / this.flashDur) * this.flashMax; } else if (this.flash) this.flash.intensity = 0;
+    if (this.bloomKick > 0) { this.bloomKick -= dt * 1.2; this.bloom.strength += Math.max(0, this.bloomKick); }
     if (this.doorSwing > 0) { this.doorSwing -= dt * 0.8; this.door.rotation.y = -Math.sin(Math.max(0, this.doorSwing) * Math.PI) * 1.2; }
     if (this.debris) {
       const d = this.debris; d.t += dt;
@@ -704,4 +746,68 @@ export function spotFor(where, i) {
   if (where === 'windows') return new THREE.Vector3(x, 0, z + 1.2);
   if (where === 'stands') return new THREE.Vector3(x < 0 ? x + 1.4 : x - 1.4, 0, z);
   return new THREE.Vector3(-2, 0, 0);
+}
+
+// ── 다섯째 판: 강화 단계의 빛 (+1~3 초록, +4~6 파랑, +7~8 보라, +9~10 금) ──
+export const LEVEL_COLOR = (lv) => (lv >= 9 ? 0xffc23a : lv >= 7 ? 0xc46bff : lv >= 4 ? 0x4aa8ff : 0x6cff8a);
+const css = (hex) => `#${hex.toString(16).padStart(6, '0')}`;
+
+export function setLevelFx(obj, lv, big) {
+  const old = obj.children.find((c) => c.userData.lvfx);
+  if (old) obj.remove(old);
+  obj.userData.lv = lv;
+  if (!lv) return;
+  const col = LEVEL_COLOR(lv);
+  const fx = new THREE.Group(); fx.userData.lvfx = true;
+  const k = 1 / (obj.scale.x || 1); // 물건 크기와 따로 쓰려고
+  const add = { transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false };
+  // 뒤의 후광
+  const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowSprite(css(col)), color: col, opacity: 0.16 + lv * 0.022, ...add }));
+  halo.scale.setScalar(0.5 + lv * 0.05); halo.userData.lvHalo = true; fx.add(halo);
+  // 도는 고리: +4부터 하나, +7부터 둘, +9부터 셋
+  const rings = lv >= 9 ? 3 : lv >= 7 ? 2 : lv >= 4 ? 1 : 0;
+  for (let i = 0; i < rings; i++) {
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.3 + i * 0.05, 0.004 + lv * 0.0007, 8, 64), new THREE.MeshBasicMaterial({ color: col, opacity: 0.7, ...add }));
+    ring.rotation.x = Math.PI / 2 + (i - 1) * 0.35; ring.rotation.y = i * 1.1;
+    ring.userData.lvRing = i; fx.add(ring);
+  }
+  // 둘레를 돌며 오르는 불티
+  const n = 6 + lv * 7;
+  const pos = new Float32Array(n * 3);
+  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  const pts = new THREE.Points(geo, new THREE.PointsMaterial({ color: col, size: 0.022 + lv * 0.002, map: glowSprite('#ffffff'), ...add }));
+  pts.userData.lvPts = Array.from({ length: n }, () => Math.random());
+  pts.frustumCulled = false; fx.add(pts);
+  // +10: 아래에서 솟는 빛기둥
+  if (lv >= 10) {
+    const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.28, 2.4, 32, 1, true), new THREE.MeshBasicMaterial({ color: col, opacity: 0.22, side: THREE.DoubleSide, ...add }));
+    beam.position.y = 0.6; beam.userData.lvBeam = true; fx.add(beam);
+  }
+  if (big) { const l = new THREE.PointLight(col, 1 + lv * 0.5, 2.5, 1.6); l.position.set(0, 0.1, 0.4); fx.add(l); }
+  fx.scale.setScalar(k * (big ? 1 : 1.2));
+  obj.add(fx);
+}
+
+export function tickLevelFx(obj, t, dt) {
+  if (obj.userData.pop > 0) { obj.userData.pop -= dt; }
+  const fx = obj.children.find((c) => c.userData.lvfx);
+  if (!fx) return;
+  const lv = obj.userData.lv || 0;
+  const pop = Math.max(0, obj.userData.pop || 0);
+  fx.children.forEach((c) => {
+    if (c.userData.lvHalo) { const s = (0.5 + lv * 0.05) * (1 + Math.sin(t * 2.2) * 0.06 + pop * 1.5); c.scale.setScalar(s); }
+    else if (c.userData.lvRing != null) { c.rotation.z = t * (0.6 + c.userData.lvRing * 0.35) * (c.userData.lvRing % 2 ? -1 : 1); }
+    else if (c.userData.lvBeam) { c.material.opacity = 0.16 + Math.sin(t * 3) * 0.06; }
+    else if (c.userData.lvPts) {
+      const p = c.geometry.attributes.position; const sd = c.userData.lvPts;
+      for (let i = 0; i < sd.length; i++) {
+        const ph = (t * (0.18 + lv * 0.02) + sd[i]) % 1;
+        const a = sd[i] * 50 + t * (0.8 + lv * 0.08);
+        const r = 0.2 + 0.08 * Math.sin(sd[i] * 17 + t);
+        p.setXYZ(i, Math.cos(a) * r, -0.45 + ph * 1.1, Math.sin(a) * r);
+      }
+      p.needsUpdate = true;
+      c.material.opacity = 0.9;
+    }
+  });
 }
