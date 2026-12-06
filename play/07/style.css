@@ -88,3 +88,9 @@ button.ghost { background: transparent; }
 .title { font-family: 'Nanum Myeongjo', serif; font-weight: 800; font-size: 34px; letter-spacing: 3px; margin: 0 0 2px;
   color: #f0d9a8; text-shadow: 0 0 18px rgba(233,196,106,0.35), 0 2px 6px #000; }
 .title-sub { color: var(--ink-dim); font-size: 13px; letter-spacing: 2px; margin-bottom: 8px; }
+
+/* 셋째 판: 단서, 흠집, 옛 주인 성격 */
+#panel .clue { font-size: 17px; border-left: 3px solid var(--gold); padding-left: 10px; }
+#panel .trait { color: #cfe3c4; border-left: 3px solid #7fae6a; padding-left: 10px; }
+.nick { margin-left: 8px; color: #c9b79a; }
+.nick.bad { color: var(--bad); font-weight: 700; }

@@ -7,7 +7,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { woodTexture, plasterTexture, glowSprite, rustTexture, rugTexture, clothTexture, facadeTexture, skyTexture } from './textures.js';
-import { buildRelic, buildPerson, tickAura } from './models.js';
+import { buildRelic, buildPerson, tickAura, setRelicEnv } from './models.js';
 
 export const SLOTS = {
   windows: [[-4.6, 1.02, -6.35], [-2.7, 1.02, -6.35], [-0.8, 1.02, -6.35], [1.1, 1.02, -6.35]],
@@ -42,6 +42,7 @@ export class Shop {
     const pm = new THREE.PMREMGenerator(this.renderer);
     this.scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture;
     this.scene.environmentIntensity = 0.28;
+    setRelicEnv(this.scene.environment); // 유품 금속은 가게보다 주변 빛을 세게 비춘다 (models.js)
 
     this.camera = new THREE.PerspectiveCamera(48, 1, 0.05, 60);
     this.camPos = HOME.pos.clone();
@@ -309,7 +310,7 @@ export class Shop {
     for (const [id, obj] of this.displayed) if (!want.has(id)) { this.scene.remove(obj); this.displayed.delete(id); }
     for (const [id, { r, where, i }] of want) {
       let obj = this.displayed.get(id);
-      if (!obj) { obj = buildRelic(r, true); this.scene.add(obj); this.displayed.set(id, obj); }
+      if (!obj) { obj = buildRelic(r, !r.rusty); this.scene.add(obj); this.displayed.set(id, obj); }
       const [x, y, z] = SLOTS[where][i];
       const s = where === 'vault' ? 0.4 : where === 'windows' ? 1.5 : 1.0;
       obj.scale.setScalar(s);
@@ -349,7 +350,8 @@ export class Shop {
   }
 
   // 녹 긁기: 물건 표면에 녹 껍질을 입히고, 문지른 자리만 껍질을 지운다 (화면 덮개가 아니라 물건 위에서)
-  beginScratch({ onProgress, onDone, onStroke }) {
+  // 셋째 판: clueAt 만큼 벗기면 손이 멈추고 onClue. resume() 뒤에는 nickSpeed 보다 세게 문지르면 onNick (흠집)
+  beginScratch({ onProgress, onDone, onStroke, clueAt = 2, onClue, nickSpeed = Infinity, onNick }) {
     const obj = this.inspectObj;
     this.scratching = true;
     obj.rotation.set(0, 0, 0);
@@ -403,6 +405,7 @@ export class Shop {
     }
     const el = this.renderer.domElement;
     let down = false; let last = null; let strokes = 0; let done = false;
+    let clued = false; let paused = false; let lastNick = 0; let lastMoveAt = performance.now(); let smooth = 0;
     const uvAt = (e) => {
       const v = new THREE.Vector2((e.clientX / window.innerWidth) * 2 - 1, -(e.clientY / window.innerHeight) * 2 + 1);
       this.raycaster.setFromCamera(v, this.camera);
@@ -430,10 +433,28 @@ export class Shop {
       for (let k = 0; k < 3; k++) { mx.beginPath(); mx.arc(b[0] * 256 + (Math.random() - 0.5) * 30, (1 - b[1]) * 256 + (Math.random() - 0.5) * 30, 2 + Math.random() * 5, 0, Math.PI * 2); mx.fill(); }
       maskTex.needsUpdate = true;
     };
-    const finish = () => {
-      if (done) return; done = true;
+    const detach = () => {
       el.removeEventListener('pointerdown', onDown); el.removeEventListener('pointermove', onMove); window.removeEventListener('pointerup', onUp); window.removeEventListener('pointercancel', onUp);
       el.style.cursor = '';
+    };
+    // 녹슨 채로 멈춘다 (껍질은 그대로)
+    const stop = () => { if (done) return; done = true; detach(); this.scratching = false; };
+    const showClue = () => {
+      clued = true; paused = true; down = false;
+      onStroke?.('stop');
+      onClue?.();
+    };
+    const resume = () => { paused = false; seep.forEach((o) => { o.intensity = o.userData.base * Math.min(1, cleared() * 1.3); }); };
+    // 단서 자리까지 한 번에 (위에서부터 줄로 벗긴다)
+    const skipToClue = () => {
+      if (clued) return;
+      for (let y = 1; y > 0 && cleared() < clueAt; y -= 0.06) paint([0, y], [1, y]);
+      onProgress?.(cleared());
+      showClue();
+    };
+    const finish = () => {
+      if (done) return; done = true;
+      detach();
       // 남은 녹이 부서져 떨어진다
       this.crumble(obj, skins);
       hidden.forEach((o) => { o.visible = true; });
@@ -441,24 +462,41 @@ export class Shop {
       this.scratching = false;
       onDone?.();
     };
-    const onDown = (e) => { down = true; last = uvAt(e); onStroke?.('start'); };
+    const onDown = (e) => { if (paused) return; down = true; lastMoveAt = performance.now(); smooth = 0; last = uvAt(e); onStroke?.('start'); };
     const onUp = () => { if (down) onStroke?.('stop'); down = false; };
     const onMove = (e) => {
-      if (!down) return;
+      if (!down || paused) return;
       const uv = uvAt(e); if (!uv || !last) { last = uv; return; }
       paint(last, uv);
-      onStroke?.('move', Math.hypot(uv[0] - last[0], uv[1] - last[1]) * 60);
+      const dist = Math.hypot(uv[0] - last[0], uv[1] - last[1]);
+      onStroke?.('move', dist * 60);
+      // 흠집은 1초에 물건 몇 개 너비만큼 문지르나로 본다 (이벤트 빈도와 무관하게)
+      const now = performance.now();
+      // 물건의 긴 쪽을 1로 잰 거리. 순간값이 튀지 않게 고르게 한다
+      const span = Math.hypot((uv[0] - last[0]) * size.x, (uv[1] - last[1]) * size.y) / Math.max(size.x, size.y);
+      const inst = span / Math.max((now - lastMoveAt) / 1000, 1 / 60);
+      lastMoveAt = now;
+      smooth = smooth * 0.6 + inst * 0.4;
+      const speed = smooth;
+      this.lastSpeed = speed;
+      if (clued && speed > nickSpeed && now - lastNick > 350) {
+        lastNick = performance.now();
+        this.spark(this.lastScratchPoint, 14);
+        onNick?.();
+      }
       last = uv;
       this.spark(this.lastScratchPoint, 3);
       if (++strokes % 6 === 0) {
         const c = cleared(); onProgress?.(c);
-        seep.forEach((o) => { o.intensity = o.userData.base * Math.min(1, c * 1.3); });
-        if (c > 0.72) finish();
+        // 단서 전에는 빛이 새지 않는다 (단서가 빗나갈 수 있게)
+        if (clued) seep.forEach((o) => { o.intensity = o.userData.base * Math.min(1, c * 1.3); });
+        if (!clued && c >= clueAt) showClue();
+        else if (c > 0.72) finish();
       }
     };
     el.style.cursor = 'grab';
     el.addEventListener('pointerdown', onDown); el.addEventListener('pointermove', onMove); window.addEventListener('pointerup', onUp); window.addEventListener('pointercancel', onUp);
-    return { finish, paint, cleared };
+    return { finish, paint, cleared, stop, resume, skipToClue };
   }
 
   // 긁을 때 튀는 불티
