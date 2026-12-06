@@ -1,0 +1,46 @@
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #0e0907; color: #f1e4d2; font-family: 'Gowun Batang', serif; }
+#stage { position: fixed; inset: 0; }
+#stage canvas { display: block; }
+#vignette { position: fixed; inset: 0; pointer-events: none; background: radial-gradient(ellipse at 50% 40%, transparent 45%, rgba(0,0,0,.65) 100%); }
+#hud { position: fixed; top: 0; left: 0; right: 0; display: flex; justify-content: space-between; padding: 12px 16px; font-size: 15px; pointer-events: none; }
+#hud span { background: rgba(20,12,8,.7); border: 1px solid #5a4030; border-radius: 6px; padding: 4px 10px; margin-right: 6px; }
+#money { color: #ffd76a; font-weight: 700; font-size: 18px; }
+#panel { position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); width: min(620px, calc(100% - 20px)); background: rgba(22,14,10,.9); border: 1px solid #6a4a34; border-radius: 12px; padding: 14px 16px; box-shadow: 0 8px 30px rgba(0,0,0,.6); }
+#panel h2 { margin: 0 0 6px; font-family: 'Nanum Myeongjo', serif; font-size: 20px; }
+.title { font-family: 'Nanum Myeongjo', serif; font-size: 26px; font-weight: 800; margin-bottom: 6px; }
+.muted { color: #b8a690; font-size: 14px; margin: 4px 0; }
+.row { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+button { flex: 1; min-width: 120px; font-family: inherit; font-size: 16px; color: #f1e4d2; background: #3a281c; border: 1px solid #7a5a40; border-radius: 8px; padding: 10px 12px; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 2px; }
+button:hover:not(:disabled) { background: #4a3424; }
+button:disabled { opacity: .45; cursor: default; }
+button.primary { background: #8a4a1a; border-color: #d08040; }
+button.primary:hover:not(:disabled) { background: #a05a22; }
+button.big { font-size: 20px; font-weight: 700; padding: 12px; }
+.sub { font-size: 12px; color: #d8c4a8; font-weight: 400; }
+.offer { text-align: center; }
+.title-row { display: flex; align-items: center; gap: 12px; }
+.title-row .lv { font-size: 34px; margin: 0; min-width: 72px; text-align: center; }
+.name { font-size: 17px; font-weight: 700; }
+.sellbox { margin-left: auto; text-align: right; font-size: 13px; color: #b8a690; }
+.sellbox b { display: block; font-size: 22px; color: #ffd76a; }
+.lv0, .lv1, .lv2 { color: #c8b8a4; }
+.lv3, .lv4 { color: #8fd18a; }
+.lv5, .lv6 { color: #6ab4ff; }
+.lv7, .lv8 { color: #c88aff; }
+.lv9, .lv10 { color: #ffc84a; text-shadow: 0 0 12px rgba(255,180,60,.7); }
+.gauge { position: relative; height: 30px; margin: 10px 0 4px; background: #3a1410; border: 1px solid #7a3a2a; border-radius: 6px; overflow: hidden; }
+.gauge .zone { position: absolute; left: 0; top: 0; bottom: 0; background: linear-gradient(#3e8a3a, #2a6a26); }
+.gauge .needle { position: absolute; top: -2px; bottom: -2px; width: 4px; margin-left: -2px; left: 0; background: #fff; box-shadow: 0 0 8px #fff; }
+.gauge .glabel { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-weight: 700; text-shadow: 0 1px 3px #000; pointer-events: none; }
+.bad { color: #ff7060; }
+#pops { position: fixed; inset: 0; pointer-events: none; }
+.pop { position: absolute; transform: translate(-50%, -50%); font-family: 'Nanum Myeongjo', serif; font-weight: 800; font-size: 34px; white-space: nowrap; text-shadow: 0 2px 10px #000; animation: pop 1.8s ease-out forwards; }
+.pop.ok { font-size: 44px; }
+.pop.big { font-size: 60px; }
+.pop.gold { color: #ffd76a; }
+.pop.near { color: #ffb070; font-size: 28px; }
+@keyframes pop { 0% { opacity: 0; transform: translate(-50%, -30%) scale(.6); } 12% { opacity: 1; transform: translate(-50%, -50%) scale(1.15); } 25% { transform: translate(-50%, -50%) scale(1); } 80% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -110%); } }
+#loading { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: #0e0907; font-size: 18px; transition: opacity .5s; }
+#loading.done { opacity: 0; pointer-events: none; }
+@media (max-width: 600px) { .title-row .lv { font-size: 28px; min-width: 56px; } .sellbox b { font-size: 18px; } }
