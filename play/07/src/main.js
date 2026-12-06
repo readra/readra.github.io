@@ -32,6 +32,49 @@ function powerFloat(text) {
   floater(text, innerWidth * 0.5, innerHeight * 0.3);
   const f = $('floaters').lastChild; if (f) f.classList.add('pw');
 }
+// 넷째 판 고침: 연쇄 계산. 밑값에서 시작해 힘이 하나씩 번쩍이며 숫자를 키운다
+const stepName = (st) => (st.key === 'match' ? '옛 주인과 닮은 손님' : `${powerDef(st.key).name}`);
+function chain(steps, title, onDone) {
+  const box = $('chain');
+  const fast = shop.timeScale > 1;
+  const gap = fast ? 260 : 620;
+  box.innerHTML = `<div class="row"><span>${title}</span></div><div class="row"><span>${steps[0].label}</span><b>${won(steps[0].v)}</b></div><div class="total">${won(steps[0].v)}</div>`;
+  box.hidden = false;
+  const total = () => box.querySelector('.total');
+  let i = 1;
+  const next = () => {
+    if (i >= steps.length) {
+      total().classList.add('bump');
+      sfx.coin(Math.min(6, steps.length + 1));
+      setTimeout(() => { box.hidden = true; onDone?.(); }, fast ? 500 : 1100);
+      return;
+    }
+    const st = steps[i];
+    const row = document.createElement('div');
+    row.className = 'row pw';
+    row.innerHTML = `<span>${stepName(st)}</span><span class="pct">+${Math.round(st.pct * 100)}%</span>`;
+    box.insertBefore(row, total());
+    const t = total();
+    t.textContent = won(st.v);
+    t.classList.remove('bump'); void t.offsetWidth; t.classList.add('bump');
+    sfx.tick(i);
+    if (st.key !== 'match') renderPowers(st.key);
+    i++;
+    setTimeout(next, gap);
+  };
+  setTimeout(next, gap);
+}
+
+// 넷째 판 고침: 수집장에 두면 그 힘이 지금보다 얼마나 커지는지
+function vaultPreview(r) {
+  const P = powerDef(r.power.key);
+  const kind = r.power.key === 'luck' ? r.power.kind : null;
+  const lv = R.powerLv(g, r.power.key, kind);
+  const now = Math.min(P.cap, P.per * lv);
+  const after = Math.min(P.cap, P.per * (lv + r.power.lv));
+  return lv ? `${P.name}: 지금 ${P.desc(now, r.power.kind)} → <b>${P.desc(after, r.power.kind)}</b>` : `새 힘 <b>${P.name}</b>: ${P.desc(after, r.power.kind)}`;
+}
+
 const ownerNote = (r) => (r.traitKnown ? `${TRAITS[r.trait].name} 주인` : '주인 모름');
 
 function hud() {
@@ -54,7 +97,7 @@ function floater(text, x, y, bad = false) {
 function banner(tier, price) {
   const b = $('banner');
   b.className = `t${tier}`;
-  b.innerHTML = `${tierName(tier)}<small>값표 ${won(price)}</small>`;
+  b.innerHTML = price == null ? `${tierName(tier)}` : `${tierName(tier)}<small>값표 ${won(price)}</small>`;
   b.hidden = false;
   b.style.animation = 'none'; void b.offsetWidth; b.style.animation = '';
   setTimeout(() => { b.hidden = true; }, tier >= 3 ? 2600 : 1600);
@@ -74,6 +117,7 @@ function startDay() {
   shop.syncDisplay(g);
   shop.setWindowGlow(R.attraction(g));
   hud();
+  if (g.extraSellers) { setTimeout(() => { powerFloat(`소문! 오늘 유족 +${g.extraSellers}`); renderPowers('sellers'); }, 1300); }
   if (g.interest) { setTimeout(() => { powerFloat(`장부 +${won(g.interest)}`); sfx.coin(4); renderPowers('interest'); }, 400); }
   nextSeller();
 }
@@ -162,6 +206,7 @@ function doHaggle(key) {
       return;
     }
     sfx.deal();
+    if (r.byPower) { powerFloat('말솜씨! 놓칠 뻔한 흥정이 성사됐다'); renderPowers('haggle'); }
     bubble(`"${pickLine(LINES.accept[key])}"`);
     floater(`-${won(r.price)}`, at.x, at.y - 40, true);
     setTimeout(() => {
@@ -199,15 +244,19 @@ function revealed() {
   // 힘이 일한 순간을 띄운다 (미련: 꽝을 다시 긁음, 축복: 등급이 오름)
   const ev = seller.events || [];
   if (ev.includes('reroll')) { setTimeout(() => { powerFloat('미련! 꽝을 다시 긁었다'); renderPowers('reroll'); }, 150); }
+  if (ev.includes('luck')) { setTimeout(() => { powerFloat('손! 대박을 끌어왔다'); renderPowers('luck'); }, 150); }
   if (ev.includes('promote')) { setTimeout(() => { powerFloat('축복! 등급이 하나 올랐다'); renderPowers('promote'); shop.shake(0.6); }, ev.includes('reroll') ? 900 : 150); }
   sfx.reveal(t);
-  banner(t, seller.price);
+  const chained = (seller.priceSteps || []).length > 1;
+  banner(t, chained ? null : seller.price);
   if (t >= 3) { shop.shake(t === 4 ? 1.6 : 1); shop.punch(t); }
   shop.inspectObj.userData.spin = true;
   const at = shop.toScreen(shop.inspectObj.position);
   const gain = seller.price - seller.paid;
   floater(`${gain >= 0 ? '+' : ''}${won(gain)}`, at.x, at.y + 60, gain < 0);
-  setTimeout(showPlace, (t >= 3 ? 1200 : 600) + (ev.length ? 900 : 0));
+  const wait = (t >= 3 ? 1200 : 600) + (ev.length ? 900 : 0);
+  if (chained) setTimeout(() => chain(seller.priceSteps, '값표가 붙는다', showPlace), wait);
+  else setTimeout(showPlace, wait);
 }
 
 function showPlace() {
@@ -218,7 +267,7 @@ function showPlace() {
     ? `<h2>녹슨 채 · ${seller.name}</h2><div class="muted">산 값 ${won(seller.paid)} → 값표 ${won(seller.price)} · 무엇이 숨었는지는 모른다</div>`
     : `<h2 class="t${seller.tier}">${tierName(seller.tier)} · ${seller.name}</h2>
       <div class="muted">산 값 ${won(seller.paid)} → 값표 ${won(seller.price)}</div>
-      <div class="power">옛 주인의 힘: ${powerText(seller.power, seller.owner)}<br><span class="muted">수집장에 두면 켜진다. 팔면 꺼진다</span></div>
+      <div class="power">옛 주인의 힘: ${powerText(seller.power, seller.owner)}<br>수집장에 두면 ${vaultPreview(seller)}<br><span class="muted">팔면 꺼진다</span></div>
       <div class="story trait">옛 주인은 <b>${T.name}</b> 사람이었다. ${T.owner}</div>`;
   html(`${head}
     <div class="row" style="margin-top:10px">
@@ -248,6 +297,7 @@ function openForTrade() {
   shop.home();
   const n = R.buyerCount(g);
   html(`<h2>문을 연다</h2><div class="muted">오늘은 손님 ${n}명쯤 올 것 같다. ${R.attraction(g) ? '정면 유리의 것이 거리 사람들 눈길을 끈다.' : '정면 유리가 허전하다.'}</div>
+    ${R.pw(g, 'showcase') >= 0.5 ? `<div class="power">빛 덕에 손님 +${Math.round(R.pw(g, 'showcase'))}명</div>` : ''}
     <div class="muted">손님이 값을 부르면 팔지, 더 부를지, 거절할지 네가 고른다. 옛 주인과 닮은 손님은 값을 더 쳐 준다.</div>
     <div class="row" style="margin-top:10px"><button class="primary" id="go">장사 시작</button></div>`);
   $('go').onclick = runTrade;
@@ -307,6 +357,11 @@ function showBuyer(b) {
       <button id="counter">더 부른다<span class="sub">${won(cp)} · 받을 확률 ${Math.round(R.counterChance(b) * 100)}%</span></button>
       <button class="ghost" id="refuse">거절한다<span class="sub">물건은 그대로</span></button>
     </div>`);
+  // 넷째 판 고침: 힘이 손님 값을 키우는 것을 연쇄로 보인다. 끝날 때까지 단추를 잠근다
+  if ((b.offerSteps || []).length > 1) {
+    panel.querySelectorAll('button').forEach((x) => { x.disabled = true; });
+    chain(b.offerSteps, '손님이 값을 올린다', () => panel.querySelectorAll('button').forEach((x) => { x.disabled = false; }));
+  }
   const obj = shop.objFor(r);
   const at = obj ? shop.toScreen(obj.position) : { x: innerWidth / 2, y: innerHeight / 2 };
   const done = (ms = 900) => { panel.querySelectorAll('button').forEach((x) => { x.disabled = true; }); setTimeout(nextTradeBuyer, ms / shop.timeScale); };
@@ -377,7 +432,7 @@ function renderEvening(earned, rent) {
   const displayed = [...g.windows.map((r) => ['windows', r]), ...g.stands.map((r) => ['stands', r])]
     .map(([w, r]) => `<div class="vault-item"><span class="t${r.tier}">${w === 'windows' ? '유리' : '가판'} · ${r.name} · ${ownerNote(r)} ${won(r.price)}</span><button data-m="${r.id}">옮기기</button></div>`).join('');
   html(`<h2>${g.day}일째 저녁</h2>
-    <div class="muted">오늘 판 돈 ${won(earned)} · 낸 세 ${won(rent)} · 내일 세 ${won(R.rent(g, g.day + 1))}</div>
+    <div class="muted">오늘 판 돈 ${won(earned)} · 낸 세 ${won(rent)}${R.rentSaved(g) ? ` (인덕 덕에 -${won(R.rentSaved(g))})` : ''} · 내일 세 ${won(R.rent(g, g.day + 1))}</div>
     <div class="sep"></div><div class="row">${ups}${league}</div>
     ${displayed ? `<div class="sep"></div><div class="muted">걸려 있는 것</div><div class="grid">${displayed}</div>` : ''}
     ${vault ? `<div class="sep"></div><div class="muted">수집장 (여기 둔 것의 힘이 켜져 있다)</div><div class="grid">${vault}</div>` : ''}

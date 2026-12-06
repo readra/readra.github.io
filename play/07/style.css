@@ -104,3 +104,16 @@ button.ghost { background: transparent; }
 #panel .power { color: #e8dcff; border-left: 3px solid #b08cff; padding-left: 10px; margin: 6px 0; }
 #panel .power b { color: #fff; }
 .floater.pw { color: #d6c2ff; font-size: 22px; }
+
+/* 넷째 판 고침: 연쇄 계산 */
+#chain { position: fixed; left: 50%; top: 16%; transform: translateX(-50%); z-index: 8; min-width: 260px; text-align: center;
+  background: rgba(16, 10, 24, 0.86); border: 1px solid #b08cff; border-radius: 8px; padding: 10px 16px; pointer-events: none;
+  box-shadow: 0 0 24px rgba(176, 140, 255, 0.35); }
+#chain .row { display: flex; justify-content: space-between; gap: 14px; font-size: 14px; color: #cfc4e6; margin: 2px 0; animation: chainpop 0.35s ease-out; }
+#chain .row b { color: #e8dcff; }
+#chain .row.pw b { color: #fff; }
+#chain .row .pct { color: #b6ff9c; font-weight: 700; }
+#chain .total { font-size: 30px; font-weight: 800; color: var(--gold); margin-top: 6px; text-shadow: 0 0 12px rgba(233, 196, 106, 0.6); }
+#chain .total.bump { animation: chainbump 0.35s ease-out; }
+@keyframes chainpop { 0% { transform: scale(1.3); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
+@keyframes chainbump { 0% { transform: scale(1.45); color: #fff; } 100% { transform: scale(1); } }

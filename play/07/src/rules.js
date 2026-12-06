@@ -86,13 +86,20 @@ export function rent(g, day = g.day) {
   return Math.round(base * grow * (1 - pw(g, 'rent')));
 }
 
+// 인덕이 깎아 준 세 (화면에 보이려고)
+export function rentSaved(g, day = g.day) {
+  const r = pw(g, 'rent');
+  return r ? Math.round(rent(g, day) / (1 - r) * r) : 0;
+}
+
 export function startDay(g) {
   g.sellers = [];
   // 장부: 아침마다 수집장 값표 합의 lv%
   const il = pw(g, 'interest');
   g.interest = il ? Math.round(g.vault.reduce((a, r) => a + r.price, 0) * il) : 0;
   if (g.interest) { g.money += g.interest; g.log.push({ t: 'power', day: g.day, key: 'interest', v: g.interest }); }
-  const n = C.SELLERS_PER_DAY + Math.ceil(pw(g, 'sellers'));
+  g.extraSellers = Math.ceil(pw(g, 'sellers'));
+  const n = C.SELLERS_PER_DAY + g.extraSellers;
   for (let i = 0; i < n; i++) g.sellers.push(newSeller(g));
   return g.sellers;
 }
@@ -118,12 +125,14 @@ export function haggle(g, relic, offerKey) {
   const offer = C.OFFERS.find((o) => o.key === offerKey);
   const price = offerPrice(relic, offer);
   if (price > g.money) return { ok: false, reason: 'money', price };
-  const success = g.rng() < offer.chance + pw(g, 'haggle');
+  const roll = g.rng();
+  const success = roll < offer.chance + pw(g, 'haggle');
+  const byPower = success && roll >= offer.chance; // 말솜씨가 없었으면 실패했을 흥정
   g.log.push({ t: 'haggle', day: g.day, offer: offerKey, ask: relic.ask, price, success, hint: relic.hint });
   if (!success) return { ok: false, reason: 'left', price };
   g.money -= price;
   relic.paid = price;
-  return { ok: true, price };
+  return { ok: true, price, byPower };
 }
 
 // 전승을 긁어 등급과 값표를 정한다 (사용자: 사고 나면 값이 고정된다). 셋째 판부터는 세 걸음이다:
@@ -134,6 +143,7 @@ export function appraise(g, relic) {
   w[3] += ll * 0.7; w[4] += ll * 0.3;
   relic.events = [];
   relic.hidden = pickWeighted(w, g.rng);
+  if (ll && relic.hidden >= 3) relic.events.push('luck');
   // 미련: 꽝이면 다시 긁는다
   const rr = pw(g, 'reroll');
   if (relic.hidden === 0 && rr && g.rng() < rr) {
@@ -171,8 +181,15 @@ export function finishReveal(g, relic, drop = 0, how = 'hand') {
   relic.dropped = relic.hidden - tier;
   relic.rusty = false;
   relic.traitKnown = true;
-  const mul = (1 + pw(g, 'appraise')) * (1 + pw(g, 'collector') * g.vault.length);
-  relic.price = Math.max(1, Math.round(relic.ask * C.TIERS[tier].mul * mul));
+  // 값이 쌓이는 단계 (화면의 연쇄 계산에 쓴다)
+  let v = relic.ask * C.TIERS[tier].mul;
+  const steps = [{ label: `바라던 값 × ${C.TIERS[tier].name}`, v }];
+  const ap = pw(g, 'appraise');
+  if (ap) { v *= 1 + ap; steps.push({ key: 'appraise', pct: ap, v }); }
+  const co = pw(g, 'collector') * g.vault.length;
+  if (co) { v *= 1 + co; steps.push({ key: 'collector', pct: co, v }); }
+  relic.price = Math.max(1, Math.round(v));
+  relic.priceSteps = steps;
   // 옛 주인의 힘: 종류는 고르게, 세기는 등급을 따른다
   relic.power = { key: C.POWERS[Math.floor(g.rng() * C.POWERS.length)].key, lv: C.POWER_LV[tier], kind: relic.kind };
   g.log.push({ t: 'reveal', power: relic.power.key, day: g.day, tier, hidden: relic.hidden, clue: relic.clue, how, drop: relic.dropped, paid: relic.paid, price: relic.price });
@@ -261,7 +278,13 @@ export function nextBuyer(g) {
   buyer.want = want;
   buyer.match = !!want.traitKnown && want.trait === trait;
   const [lo, hi] = C.BUYER_OFFER;
-  buyer.offer = Math.max(1, Math.round(want.price * (lo + (hi - lo) * g.rng()) * (buyer.match ? C.MATCH_MUL : 1) * (1 + pw(g, 'generous'))));
+  let v = want.price * (lo + (hi - lo) * g.rng());
+  const steps = [{ label: '처음 부른 값', v }];
+  if (buyer.match) { v *= C.MATCH_MUL; steps.push({ key: 'match', pct: C.MATCH_MUL - 1, v }); }
+  const ge = pw(g, 'generous');
+  if (ge) { v *= 1 + ge; steps.push({ key: 'generous', pct: ge, v }); }
+  buyer.offer = Math.max(1, Math.round(v));
+  buyer.offerSteps = steps;
   return buyer;
 }
 

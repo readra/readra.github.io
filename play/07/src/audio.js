@@ -61,6 +61,14 @@ export const sfx = {
       noise(t, 0.04, { freq: 6000, gain: 0.08, type: 'highpass' });
     }
   },
+  // 넷째 판 고침: 연쇄 계산에서 힘이 하나 일할 때마다 한 단계씩 높아지는 소리
+  tick(step = 0) {
+    const c = ac(); const t = c.currentTime;
+    const f = 880 * Math.pow(1.122, step * 2);
+    tone(f, t, 0.25, { type: 'triangle', gain: 0.16 });
+    tone(f * 1.5, t + 0.03, 0.3, { gain: 0.07 });
+    noise(t, 0.05, { freq: 5000, gain: 0.06, type: 'highpass' });
+  },
   door() {
     const c = ac(); const t = c.currentTime;
     [1318, 1760, 2637].forEach((f, i) => tone(f, t + i * 0.01, 1.4 - i * 0.3, { gain: 0.12 - i * 0.03 }));
